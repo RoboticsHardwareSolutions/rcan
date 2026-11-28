@@ -266,7 +266,7 @@ static bool bx_canfd_make_can_tx_header(rcan_frame* frame, FDCAN_TxHeaderTypeDef
     else
     {
         tx_header->TxFrameType = FDCAN_REMOTE_FRAME;
-        tx_header->DataLength  = 0;
+        tx_header->DataLength  = frame->len;
     }
 
     tx_header->ErrorStateIndicator = FDCAN_ESI_PASSIVE;

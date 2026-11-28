@@ -27,7 +27,7 @@ bool bx_can_start(rcan* can, uint32_t channel, uint32_t bitrate)
     can->handle.Init.AutoWakeUp           = DISABLE;
     can->handle.Init.AutoRetransmission   = ENABLE;
     can->handle.Init.ReceiveFifoLocked    = DISABLE;
-    can->handle.Init.TransmitFifoPriority = DISABLE;
+    can->handle.Init.TransmitFifoPriority = ENABLE;
 
     if (!bx_can_set_timing(can, bitrate))
         return false;
@@ -304,7 +304,7 @@ static bool bx_can_make_can_tx_header(rcan_frame* frame, CAN_TxHeaderTypeDef* tx
     else
     {
         tx_header->RTR = CAN_RTR_REMOTE;
-        tx_header->DLC = 0;
+        tx_header->DLC = frame->len;
     }
 
     tx_header->TransmitGlobalTime = DISABLE;
