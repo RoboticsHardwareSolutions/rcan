@@ -1,6 +1,9 @@
 #if defined(STM32G474xx) || defined(STM32G0B1xx)
 
 #    include "bx_canfd.h"
+#    include <string.h>
+
+#    define FDCAN_MAX_DATA_SIZE 64U  // HAL copies DLCtoBytes[DLC] bytes, even for classic frames with DLC > 8
 
 static bool bx_canfd_set_filter(rcan* can);
 
@@ -13,6 +16,21 @@ static bool bx_canfd_make_can_tx_header(rcan_frame* frame, FDCAN_TxHeaderTypeDef
 static bool bx_canfd_enable_rx_notification(rcan* can);
 static bool bx_canfd_enable_tx_notification(rcan* can);
 static bool bx_canfd_enable_err_notification(rcan* can);
+
+static bool bx_canfd_get_rx_message(FDCAN_HandleTypeDef*   handle,
+                                    uint32_t               fifo,
+                                    FDCAN_RxHeaderTypeDef* rx_header,
+                                    rcan_frame*            frame)
+{
+    uint8_t data[FDCAN_MAX_DATA_SIZE];
+    if (HAL_FDCAN_GetRxMessage(handle, fifo, rx_header, data) != HAL_OK)
+        return false;
+
+    frame->len =
+        rx_header->DataLength < RCAN_MAX_FRAME_PAYLOAD_SIZE ? rx_header->DataLength : RCAN_MAX_FRAME_PAYLOAD_SIZE;
+    memcpy(frame->payload, data, frame->len);
+    return true;
+}
 
 bool bx_canfd_filter_preconfiguration(rcan* can, uint32_t* accepted_ids, uint32_t size)
 {
@@ -167,11 +185,10 @@ bool bx_canfd_receive(rcan* can, rcan_frame* frame)
     bool                  success   = false;
     FDCAN_RxHeaderTypeDef rx_header = {0};
 
-    success = HAL_FDCAN_GetRxMessage(&can->handle, fifo, &rx_header, frame->payload) == HAL_OK;
+    success = bx_canfd_get_rx_message(&can->handle, fifo, &rx_header, frame);
     if (success)
     {
-        frame->id  = rx_header.Identifier;
-        frame->len = rx_header.DataLength;
+        frame->id = rx_header.Identifier;
         if (rx_header.IdType == FDCAN_EXTENDED_ID)
             frame->type = ext_id;
         else if (rx_header.IdType == FDCAN_STANDARD_ID)
@@ -301,11 +318,10 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef* hfdcan, uint32_t RxFifo0ITs)
     FDCAN_RxHeaderTypeDef rx_header = {0};
     rcan_frame            frame     = {0};
 
-    if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &rx_header, frame.payload) != HAL_OK)
+    if (!bx_canfd_get_rx_message(hfdcan, FDCAN_RX_FIFO0, &rx_header, &frame))
         return;
 
     frame.id   = rx_header.Identifier;
-    frame.len  = rx_header.DataLength;
     frame.type = (rx_header.IdType == FDCAN_EXTENDED_ID) ? ext_id : std_id;
     frame.rtr  = rx_header.RxFrameType == FDCAN_REMOTE_FRAME;
 
