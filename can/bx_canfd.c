@@ -300,19 +300,23 @@ void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef* hfdcan, uint32_t RxFifo0ITs)
     if ((RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) == 0)
         return;
 
-    FDCAN_RxHeaderTypeDef rx_header = {0};
-    rcan_frame            frame     = {0};
+    // One new-message IRQ can stand for several frames (IRQ blocked meanwhile): an unread one would lag forever
+    while (HAL_FDCAN_GetRxFifoFillLevel(hfdcan, FDCAN_RX_FIFO0) > 0)
+    {
+        FDCAN_RxHeaderTypeDef rx_header = {0};
+        rcan_frame            frame     = {0};
 
-    if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &rx_header, frame.payload) != HAL_OK)
-        return;
+        if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &rx_header, frame.payload) != HAL_OK)
+            return;
 
-    frame.id   = rx_header.Identifier;
-    frame.len  = rx_header.DataLength;
-    frame.type = (rx_header.IdType == FDCAN_EXTENDED_ID) ? ext_id : std_id;
-    frame.rtr  = rx_header.RxFrameType == FDCAN_REMOTE_FRAME;
+        frame.id   = rx_header.Identifier;
+        frame.len  = rx_header.DataLength;
+        frame.type = (rx_header.IdType == FDCAN_EXTENDED_ID) ? ext_id : std_id;
+        frame.rtr  = rx_header.RxFrameType == FDCAN_REMOTE_FRAME;
 
-    if (can->rx_cb != NULL)
-        can->rx_cb(can, &frame);
+        if (can->rx_cb != NULL)
+            can->rx_cb(can, &frame);
+    }
 }
 
 void HAL_FDCAN_TxBufferCompleteCallback(FDCAN_HandleTypeDef* hfdcan, uint32_t BufferIndexes)
